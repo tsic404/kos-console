@@ -131,6 +131,11 @@ body {
   margin-top: 8px;
 }
 
+.confirm-cancel {
+  background: transparent;
+  color: var(--accent);
+}
+
 button {
   font: inherit;
   border-radius: 6px;

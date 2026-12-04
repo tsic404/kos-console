@@ -221,6 +221,7 @@ function renderConfirm(types, selection, confirming) {
     }
     <div class="confirm-actions">
       <button type="button" class="confirm-connect" data-action="connect" ${selection.targetId ? "" : "disabled"}>连接并确认</button>
+      <button type="button" class="confirm-cancel" data-action="cancel" ${selection.targetId && !confirming ? "" : "disabled"}>取消</button>
       ${confirming ? `<span class="confirm-pending" data-pending="connect">正在建立会话…</span>` : ""}
     </div>
   </section>`;
