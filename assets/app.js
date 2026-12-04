@@ -545,6 +545,17 @@ export function createShell({ document, window, fetchFn = null } = {}) {
     const target = event && event.target;
     if (!target || !target.dataset) return;
     const action = target.dataset.action;
+    if (action === "cancel") {
+      event.preventDefault();
+      // Cancelling only backs out before the confirmation request starts: a
+      // request already in flight owns the session it may create, so the page
+      // never clears a target under it.
+      if (confirming) return;
+      selection = emptySelection();
+      notice = null;
+      draw();
+      return;
+    }
     if (action === "connect") {
       event.preventDefault();
       writing = writing.then(() => connect()).catch(() => {});
