@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tsic404/kos-console/terminal"
-	"github.com/tsic404/kos-console/tests/acceptance/fixtures"
+	"github.com/tsic404/kos-console/tests/fixtures"
 )
 
 // open creates and attaches one session, failing the case if either step is

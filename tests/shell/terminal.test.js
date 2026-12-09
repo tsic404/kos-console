@@ -143,6 +143,30 @@ test("a node selection states the impact may exceed one application", () => {
   assert.match(renderTerminal(state), /data-impact="node"/);
 });
 
+test("empty_page__draws_no_session_area", () => {
+  const html = renderTerminal(pageState());
+  assert.match(html, new RegExp(EMPTY_TARGETS));
+  assert.doesNotMatch(html, /data-session=/);
+  assert.doesNotMatch(html, /data-input=/);
+});
+
+test("terminal_areas__carry_their_own_output_region_and_end_control", () => {
+  const html = renderTerminal(
+    pageState({
+      sessions: [
+        sessionRow({ sessionId: "s-1", targetType: "node", targetId: "node-a", state: "connected" }),
+        sessionRow({ sessionId: "s-2", targetType: "pod", targetId: "shop-0", container: "web", state: "connected" }),
+      ],
+    }),
+  );
+  const areas = [...html.matchAll(/<article class="session-area"[\s\S]*?<\/article>/g)];
+  assert.equal(areas.length, 2, "each session must render as its own area");
+  for (const area of areas) {
+    assert.match(area[0], /class="session-output"/, "each area declares its own output region");
+    assert.match(area[0], /data-action="end"/, "each area declares its own end control");
+  }
+});
+
 test("a failed session shows its own code and stops input", () => {
   const state = pageState({
     sessions: [
@@ -382,6 +406,78 @@ test("two sessions show their own bounds side by side", () => {
   assert.match(html, /data-session="s-2"[^>]*data-idle-minutes="5"/);
   assert.match(html, /data-session="s-2"[^>]*data-target-limit="2"/);
 });
+
+test("failed_session__leaves_the_following_live_session_untouched", () => {
+  // The failed session renders first, so a failure flag leaking into the next
+  // session would be visible rather than hidden behind the healthy one.
+  const html = renderTerminal(
+    pageState({
+      sessions: [
+        sessionRow({
+          sessionId: "s-pod",
+          targetType: "pod",
+          targetId: "shop-0",
+          container: "web",
+          state: "failed",
+          reason: "terminal_target_ended",
+          message: "容器已退出",
+        }),
+        sessionRow({
+          sessionId: "s-node",
+          targetType: "node",
+          targetId: "node-a",
+          container: "",
+          state: "connected",
+          reason: "",
+          output: [{ sequence: 1, text: "uid=1000" }],
+        }),
+      ],
+    }),
+  );
+  const failedStart = html.indexOf('<article class="session-area" data-session="s-pod"');
+  const liveStart = html.indexOf('<article class="session-area" data-session="s-node"');
+  assert.ok(failedStart >= 0 && liveStart > failedStart, "both sessions must be rendered as their own areas");
+  const failed = html.slice(failedStart, liveStart);
+  const live = html.slice(liveStart);
+  const failedTag = failed.slice(0, failed.indexOf(">") + 1);
+  const liveTag = live.slice(0, live.indexOf(">") + 1);
+
+  // The failed session keeps its own target, container, state and reason, and
+  // stops input at its own area.
+  assert.match(failedTag, /data-state="failed"/);
+  assert.match(failed, /data-target="shop-0"/);
+  assert.match(failed, /data-container="web"/);
+  assert.match(failed, /data-failure="terminal_target_ended"/);
+  assert.match(failed, /容器已退出/);
+  assert.match(failed, /data-input="s-pod"/);
+  assert.match(failed, /<textarea[^>]*disabled/);
+  assert.doesNotMatch(failed, /data-session="s-node"/);
+  assert.doesNotMatch(failed, /data-state="connected"/);
+
+  // The later live session is untouched: connected, its own target and output,
+  // no failure marker, and an enabled input.
+  assert.match(liveTag, /data-state="connected"/);
+  assert.match(live, /data-target="node-a"/);
+  assert.match(live, /data-output="s-node"/);
+  assert.match(live, /data-input="s-node"/);
+  assert.match(live, /uid=1000/);
+  assert.doesNotMatch(live, /data-failure=/);
+  assert.doesNotMatch(live, /data-session="s-pod"/);
+  // The live session's own form carries a submittable input: the textarea and
+  // the submit control are inside that session's form, the textarea is the
+  // field app.js reads as form.elements.data, and neither is disabled.
+  const liveForm = live.match(/<form class="session-input" data-input="s-node"[\s\S]*?<\/form>/);
+  assert.ok(liveForm, "the live area must carry its own input form");
+  const liveTextarea = liveForm[0].match(/<textarea[^>]*>/);
+  const liveSubmit = liveForm[0].match(/<button type="submit"[^>]*>/);
+  assert.ok(liveTextarea && liveSubmit, "the live session's form must carry a textarea and a submit control");
+  assert.match(liveTextarea[0], /id="input-s-node"/, "the live textarea belongs to this session");
+  assert.match(liveTextarea[0], /name="data"/, "the textarea must be the field app.js reads as elements.data");
+  assert.doesNotMatch(liveTextarea[0], /disabled/, "the live textarea must be usable");
+  assert.match(liveSubmit[0], /data-session="s-node"/, "the submit control belongs to this session");
+  assert.doesNotMatch(liveSubmit[0], /disabled/, "the live submit control must be usable");
+});
+
 
 // sessionRow is one session area with the fields the terminal surface carries.
 function sessionRow(overrides = {}) {

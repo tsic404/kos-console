@@ -328,7 +328,7 @@ func (f fakePodProjector) Pods(_ context.Context, _, name string) ([]app.PodCand
 // TestPodTargetsFollowTheWritePermission checks that only the applications the
 // account may write contribute Pod candidates, that a multi-container Pod is
 // not preselected and a single-container Pod is (CONSOLE-C-8, CONSOLE-C-10).
-func TestPodTargetsFollowTheWritePermission(t *testing.T) {
+func TestPodTargets__MemberSeesOwnPodsOwnerSeesAllGuestSeesNone(t *testing.T) {
 	shop := map[string]any{
 		"apiVersion": "kos.tsic.top/v1beta1", "kind": "Application",
 		"metadata": map[string]any{"namespace": "home", "name": "shop", "uid": "uid-shop"},
@@ -336,8 +336,8 @@ func TestPodTargetsFollowTheWritePermission(t *testing.T) {
 	}
 	other := map[string]any{
 		"apiVersion": "kos.tsic.top/v1beta1", "kind": "Application",
-		"metadata": map[string]any{"namespace": "home", "name": "reports", "uid": "uid-reports"},
-		"spec":     map[string]any{"owner": "kai", "namespace": "home"},
+		"metadata": map[string]any{"namespace": "reports", "name": "reports", "uid": "uid-reports"},
+		"spec":     map[string]any{"owner": "kai", "namespace": "reports"},
 	}
 	source := fakeSource{objects: map[string][]controlplane.ObservedObject{
 		"Application": {
@@ -345,10 +345,13 @@ func TestPodTargetsFollowTheWritePermission(t *testing.T) {
 			{Object: other, ObservedAt: readClock},
 		},
 	}}
-	projector := fakePodProjector{pods: map[string][]app.PodCandidate{
+	projector := &recordingPods{pods: map[string][]app.PodCandidate{
 		"shop": {
 			{Namespace: "home", Name: "shop-0", UID: "uid-pod-0", Containers: []string{"web"}, ObservedAt: readClock},
 			{Namespace: "home", Name: "shop-1", UID: "uid-pod-1", Containers: []string{"a", "b"}, ObservedAt: readClock},
+		},
+		"reports": {
+			{Namespace: "reports", Name: "reports-0", UID: "uid-reports-0", Containers: []string{"web"}, ObservedAt: readClock},
 		},
 	}}
 	readings := &app.Readings{
@@ -356,29 +359,74 @@ func TestPodTargetsFollowTheWritePermission(t *testing.T) {
 		Now:     func() time.Time { return readClock },
 	}
 
-	value, failure := read(t, readings, memberSession, app.ItemPodTargets)
+	// The Member owns shop only: it must see shop's Pods and never reports'.
+	memberValue, failure := read(t, readings, memberSession, app.ItemPodTargets)
 	if failure != nil {
-		t.Fatalf("pod targets: %v", failure)
+		t.Fatalf("member pod targets: %v", failure)
 	}
-	view, _ := value.(map[string]any)
-	pods, _ := view["items"].([]app.PodTarget)
-	if len(pods) != 2 {
-		t.Fatalf("pods = %+v, want the two Pods of the owned application", pods)
+	memberView, _ := memberValue.(map[string]any)
+	memberPods, _ := memberView["items"].([]app.PodTarget)
+	wantMember := map[string]bool{"uid-pod-0": true, "uid-pod-1": true}
+	seen := map[string]bool{}
+	for _, pod := range memberPods {
+		if pod.Application != "shop" || !wantMember[pod.TargetUID] {
+			t.Fatalf("member pod = %+v, want only the owned application's Pods", pod)
+		}
+		if seen[pod.TargetUID] {
+			t.Fatalf("member pods list %q twice, want each UID once", pod.TargetUID)
+		}
+		seen[pod.TargetUID] = true
 	}
-	if pods[0].SelectedContainer != "web" {
-		t.Fatalf("single-container selection = %q, want web", pods[0].SelectedContainer)
+	if len(memberPods) != len(seen) || len(seen) != len(wantMember) {
+		t.Fatalf("member pods = %+v, want exactly the owned application's Pods", memberPods)
 	}
-	if pods[1].SelectedContainer != "" {
-		t.Fatalf("multi-container selection = %q, want no preselection", pods[1].SelectedContainer)
+	if memberPods[0].SelectedContainer != "web" {
+		t.Fatalf("single-container selection = %q, want web", memberPods[0].SelectedContainer)
+	}
+	if memberPods[1].SelectedContainer != "" {
+		t.Fatalf("multi-container selection = %q, want no preselection", memberPods[1].SelectedContainer)
 	}
 
+	// A Guest may write nothing: it gets no target and the projection is never
+	// asked for one.
+	projector.name = ""
+	guestValue, failure := read(t, readings, identity.Session{Username: "guest", Role: write.RoleGuest}, app.ItemPodTargets)
+	if failure != nil {
+		t.Fatalf("guest pod targets: %v", failure)
+	}
+	guestView, _ := guestValue.(map[string]any)
+	if guestPods, _ := guestView["items"].([]app.PodTarget); len(guestPods) != 0 {
+		t.Fatalf("guest pods = %+v, want none", guestPods)
+	}
+	if projector.name != "" {
+		t.Fatalf("the projection was asked for %q on behalf of a Guest", projector.name)
+	}
+
+	// The Owner writes every application: both applications' Pods are listed.
 	ownerValue, failure := read(t, readings, ownerSession, app.ItemPodTargets)
 	if failure != nil {
 		t.Fatalf("owner pod targets: %v", failure)
 	}
 	ownerView, _ := ownerValue.(map[string]any)
 	ownerPods, _ := ownerView["items"].([]app.PodTarget)
-	if len(ownerPods) != 2 {
-		t.Fatalf("owner pods = %+v, want every application's Pods", ownerPods)
+	wantOwner := map[string]bool{"uid-pod-0": true, "uid-pod-1": true, "uid-reports-0": true}
+	ownerSeen := map[string]app.PodTarget{}
+	for _, pod := range ownerPods {
+		if _, duplicate := ownerSeen[pod.TargetUID]; duplicate {
+			t.Fatalf("owner pods list %q twice, want each UID once", pod.TargetUID)
+		}
+		ownerSeen[pod.TargetUID] = pod
+	}
+	if len(ownerPods) != len(ownerSeen) || len(ownerSeen) != len(wantOwner) {
+		t.Fatalf("owner pods = %+v, want exactly the two applications' Pods", ownerPods)
+	}
+	for uid := range wantOwner {
+		if _, present := ownerSeen[uid]; !present {
+			t.Fatalf("owner pods = %+v, want %q present", ownerPods, uid)
+		}
+	}
+	reports, present := ownerSeen["uid-reports-0"]
+	if !present || reports.Application != "reports" || reports.Namespace != "reports" {
+		t.Fatalf("owner pods = %+v, want the other owner's Pod included by identity", ownerPods)
 	}
 }

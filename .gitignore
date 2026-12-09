@@ -1,1 +1,5 @@
 /dist/
+/coverage.out
+/js-coverage.log
+/js-coverage-loaded.txt
+/js-coverage.lcov

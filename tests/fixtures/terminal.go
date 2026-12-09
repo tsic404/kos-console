@@ -1,4 +1,4 @@
-// Package fixtures boots the pieces the terminal acceptance cases need: a
+// Package fixtures boots the pieces the terminal unit cases need: a
 // scripted control-plane terminal surface over an in-memory world. Nothing here
 // reaches a real cluster, database or executor, and no case can observe a
 // value the design forbids.

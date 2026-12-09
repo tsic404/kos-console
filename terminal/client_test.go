@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/tsic404/kos-console/terminal"
-	"github.com/tsic404/kos-console/tests/acceptance/fixtures"
+	"github.com/tsic404/kos-console/tests/fixtures"
 )
 
 const (
