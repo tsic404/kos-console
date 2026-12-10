@@ -15,4 +15,7 @@ KOS 系统应用项目：浏览器维护终端。作为独立扩展包装载，�
 | `assets/api.js` | 控制面路径：页面清单、页面投影与终端会话面调用，失败包络原样透出 |
 | `assets/terminal.js` | 终端页面渲染：目标类型、目标选择、执行身份与影响确认、会话状态与占用、终端区域、会话审计 |
 | `assets/session.js` | 浏览器端会话状态机：仅 `connected` 接受输入、会话内递增序号、重复序号返回原接收结果 |
-| `tests/shell/`、`tests/acceptance/CONSOLE-TC-*/terminal.test.js` | 浏览器资产自测：渲染顺序、空数据、失败分类、限额展示与窄屏布局 |
+| `tests/shell/` | 浏览器资产与页面入口的单测：渲染顺序与窄屏文档结构、空数据、失败分类、限额展示与会话状态机；`production_modules.test.js` 加载 `assets/` 下全部脚本，使行覆盖分母跟随随包源码全集 |
+| `tests/fixtures/` | 单测用的脚本化控制面：只作隔离替身，不进入覆盖分母 |
+
+本地入口：`make lint` 检查格式与语法，`make test` 跑 Go 与 JS 单测，`make cover` 以同一套单测统计覆盖率（Go 语句与 JS 行均 ≥80%，低于阈值即失败；JS 报告还会核对每个随包脚本是否入表），`make package` 生成扩展包。

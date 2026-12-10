@@ -2,7 +2,7 @@
 // "terminal" page the control plane shell renders (CONSOLE-C-8, DASH-C-22) and
 // the cluster-scoped idle bound every session reads (KOSD-C-94). The
 // declaration is the single source of the packed manifest, so the artifact,
-// the page registry and the acceptance cases all read the same field set
+// the page registry and the unit cases all read the same field set
 // (KOSD-C-17, KOSD-C-18).
 package app
 
