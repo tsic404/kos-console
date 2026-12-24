@@ -27,6 +27,8 @@ dist/kos-console-0.1.0.tar.gz
 sha256:220fe751f51b8d87693f0c0c70d7d2f5ad94dae23d5a8bb5ab88122095324c27
 ```
 
+合入 `main` 或推送 `v*` 标签后，CI 的 `publish` 作业把同一包与 `.digest` 发布到 `ghcr.io/tsic404/kos-console`（标签 `main`、`sha-<提交短码>` 或标签名），可用 `oras pull ghcr.io/tsic404/kos-console:<tag>` 取回。
+
 在隔离环境先确认包目录与系统组件没有同名制品；存在时停止，不要覆盖。然后把归档放进控制面节点的包目录，再按打印的摘要创建系统组件：
 
 ```yaml
